@@ -1,0 +1,1910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Discipline &amp; Daily Streak Tracker</title>
+  <meta name="description" content="A calm, offline-first daily discipline and streak tracker. All data stays in your browser.">
+  <meta name="theme-color" content="#f6f6f3">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- Apply the saved theme before first paint to avoid a flash of the wrong theme -->
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dst.theme');
+        if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (t === 'dark') document.documentElement.classList.add('dark');
+      } catch (e) { /* storage blocked: default to light */ }
+    })();
+  </script>
+
+  <!-- Tailwind via CDN (no build step) -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+
+  <style>
+/* ==========================================================================
+   Discipline & Daily Streak Tracker — styles
+   Design tokens, components, heatmap, timer, toasts, modal.
+   Tailwind (CDN) handles layout utilities; colors/theming live here.
+   ========================================================================== */
+
+/* ---------- 1. Design tokens ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f0f0ec;
+  --border: #e2e2dc;
+  --border-strong: #cfcfc7;
+  --control-border: #8a8d85;
+  --switch-off: #8a8d85;
+  --text: #1b1c1a;
+  --muted: #5c5e58;
+  --accent: #2b6e5c;
+  --accent-hover: #235a4b;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e3f1ec;
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --danger-btn: #b3261e;
+  --warn: #8a5a00;
+  --warn-soft: #fdf1d8;
+  --warn-border: #d9a21b;
+  --focus: #1d5ed8;
+  --shadow: 0 1px 2px rgba(20, 24, 20, 0.04), 0 4px 16px rgba(20, 24, 20, 0.04);
+  --radius: 1rem;
+
+  --heat-0: #e9e9e3;
+  --heat-1: #cfe7dd;
+  --heat-2: #9fd0bd;
+  --heat-3: #5fae93;
+  --heat-4: #2b6e5c;
+
+  --toast-bg: #1f2421;
+  --toast-text: #f3f5f2;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --bg: #121412;
+  --surface: #1a1d1a;
+  --surface-2: #222622;
+  --border: #2c312c;
+  --border-strong: #3b423b;
+  --control-border: #7a8279;
+  --switch-off: #6b726a;
+  --text: #ecefea;
+  --muted: #a3aa9f;
+  --accent: #6cc8aa;
+  --accent-hover: #85d6bc;
+  --accent-contrast: #0c1a15;
+  --accent-soft: #1d3a31;
+  --danger: #ff8f86;
+  --danger-soft: #3a1d1b;
+  --danger-btn: #c9443a;
+  --warn: #f0c15a;
+  --warn-soft: #3a2f12;
+  --warn-border: #b88a1c;
+  --focus: #8fb4ff;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+
+  --heat-0: #252a25;
+  --heat-1: #1f4a3d;
+  --heat-2: #2c7660;
+  --heat-3: #45a487;
+  --heat-4: #6cc8aa;
+
+  --toast-bg: #eef1ec;
+  --toast-text: #151815;
+}
+
+/* ---------- 2. Base ---------- */
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+body.modal-open { overflow: hidden; }
+
+.hidden { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+.t-main { color: var(--text); }
+.t-muted { color: var(--muted); }
+.t-danger { color: var(--danger); }
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.skip-link {
+  position: absolute; left: 0.75rem; top: -4rem; z-index: 100;
+  background: var(--accent); color: var(--accent-contrast);
+  padding: 0.6rem 1rem; border-radius: 0.6rem; font-weight: 600;
+  transition: top 0.15s ease;
+}
+.skip-link:focus { top: 0.75rem; }
+
+.icon { width: 1.05rem; height: 1.05rem; flex: none; }
+
+/* ---------- 3. Layout pieces ---------- */
+.app-header {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.logo {
+  display: grid; place-items: center; flex: none;
+  width: 2.25rem; height: 2.25rem; border-radius: 0.7rem;
+  background: var(--accent-soft); color: var(--accent);
+}
+.logo .icon { width: 1.2rem; height: 1.2rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+@media (min-width: 640px) { .card { padding: 1.5rem; } }
+.card-title { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
+
+.stat { padding: 1rem 1.25rem; }
+.stat-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
+.stat-icon { display: inline-flex; color: var(--accent); }
+.stat-value { margin-top: 0.35rem; font-size: 2rem; line-height: 1.1; font-weight: 650; letter-spacing: -0.02em; }
+.stat-unit { font-size: 0.9rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.stat-sub { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--muted); }
+.pop { animation: pop-num 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes pop-num { 0% { transform: scale(0.8); } 100% { transform: scale(1); } }
+
+/* ---------- 4. Buttons, fields, controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  padding: 0.5rem 0.9rem; border-radius: 0.65rem;
+  font-size: 0.875rem; font-weight: 500; line-height: 1.25rem;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn-sm { padding: 0.3rem 0.65rem; font-size: 0.8125rem; }
+.btn-icon { padding: 0; width: 2.25rem; height: 2.25rem; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-danger { background: var(--danger-btn); border-color: var(--danger-btn); color: #fff; }
+.btn-danger:hover { filter: brightness(1.08); background: var(--danger-btn); }
+.btn-danger-outline { color: var(--danger); border-color: var(--danger); background: transparent; }
+.btn-danger-outline:hover { background: var(--danger-soft); }
+.btn-ghost { background: transparent; border-color: transparent; }
+.btn-tool { width: 2rem; height: 2rem; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.btn-tool:hover { color: var(--text); background: var(--surface-2); }
+.btn-tool.danger:hover { color: var(--danger); background: var(--danger-soft); }
+
+.label { display: block; font-size: 0.8125rem; font-weight: 500; margin-bottom: 0.375rem; }
+.field {
+  width: 100%; padding: 0.55rem 0.75rem; border-radius: 0.65rem;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--control-border);
+  font-size: 0.9375rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder { color: var(--muted); opacity: 0.85; }
+.field:hover { border-color: var(--text); }
+.field-sm { padding: 0.35rem 0.5rem; font-size: 0.875rem; }
+.field[aria-invalid="true"] { border-color: var(--danger); }
+.field:disabled { opacity: 0.55; cursor: not-allowed; }
+.checkbox { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.3rem 0.75rem; border-radius: 999px;
+  font-size: 0.8125rem; font-weight: 500;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong);
+  cursor: pointer; transition: all 0.15s ease;
+}
+.chip:hover { background: var(--surface-2); }
+.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.chip-count { font-size: 0.75rem; opacity: 0.8; }
+
+.seg { display: inline-flex; padding: 0.2rem; border-radius: 0.7rem; background: var(--surface-2); border: 1px solid var(--border); }
+.seg-btn { padding: 0.3rem 0.8rem; border-radius: 0.5rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); cursor: pointer; transition: all 0.15s ease; }
+.seg-btn[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+
+.switch { position: relative; flex: none; width: 2.75rem; height: 1.5rem; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background-color 0.2s ease; }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch-thumb { position: absolute; top: 0.2rem; left: 0.2rem; width: 1.1rem; height: 1.1rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(1.25rem); }
+
+.note { border-radius: 0.75rem; padding: 0.65rem 0.85rem; font-size: 0.875rem; background: var(--warn-soft); color: var(--warn); }
+.note-info { background: var(--accent-soft); color: var(--accent); }
+.note:not(.hidden).note-info { display: flex; }
+.banner {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem;
+  margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 0.85rem;
+  background: var(--accent-soft); color: var(--text); border: 1px solid var(--accent);
+  animation: slide-down 0.3s ease;
+}
+@keyframes slide-down { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- 5. Progress ---------- */
+.progress { height: 0.625rem; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.progress-fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.mini-bar { height: 0.5rem; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-top: 0.4rem; }
+.mini-fill { height: 100%; border-radius: inherit; transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--dot, var(--muted)); flex: none; }
+
+/* ---------- 6. Discipline list ---------- */
+.disc-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+  padding: 0.75rem 0.85rem; border-radius: 0.85rem;
+  background: var(--surface); border: 1px solid var(--border);
+  transition: border-color 0.15s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+.disc-item:hover { border-color: var(--border-strong); }
+.disc-item.is-done { background: var(--accent-soft); border-color: transparent; }
+.disc-item.is-done .disc-name { text-decoration: line-through; text-decoration-thickness: 1px; opacity: 0.75; }
+.disc-item.is-off { opacity: 0.6; }
+.disc-main { flex: 1 1 0; min-width: 0; }
+.disc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; margin-top: 0.25rem; font-size: 0.75rem; color: var(--muted); }
+.disc-actions { display: flex; justify-content: flex-end; gap: 0.125rem; flex-basis: 100%; padding-top: 0.35rem; border-top: 1px dashed var(--border); }
+@media (min-width: 640px) {
+  .disc-item { flex-wrap: nowrap; }
+  .disc-actions { flex-basis: auto; padding-top: 0; border-top: 0; }
+}
+
+.check {
+  display: grid; place-items: center; flex: none;
+  width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  border: 2px solid var(--control-border); background: transparent;
+  color: var(--accent-contrast); cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.1s ease;
+}
+.check:hover:not(:disabled) { border-color: var(--accent); }
+.check:active:not(:disabled) { transform: scale(0.9); }
+.check:disabled { opacity: 0.4; cursor: not-allowed; }
+.check[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.check .icon { width: 1rem; height: 1rem; stroke-width: 3; transform: scale(0); transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.check[aria-checked="true"] .icon { transform: scale(1); }
+
+.badge { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 600; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+.badge-high { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.badge-medium { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+
+.empty { text-align: center; padding: 2rem 1rem; border: 1px dashed var(--border-strong); border-radius: 1rem; }
+.empty-icon { display: inline-grid; place-items: center; width: 3.25rem; height: 3.25rem; margin-bottom: 0.75rem; border-radius: 1rem; background: var(--accent-soft); color: var(--accent); }
+.empty-icon .icon { width: 1.6rem; height: 1.6rem; }
+
+/* ---------- 7. Heatmap ---------- */
+.hm-grid {
+  --cols: 14;
+  display: grid;
+  grid-template-rows: repeat(7, auto);
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 4px;
+  max-width: calc(var(--cols) * 2.75rem);
+}
+.hm-cell, .hm-blank { width: 100%; aspect-ratio: 1 / 1; align-self: start; }
+.hm-cell { padding: 0; border-radius: 0.3rem; border: 1px solid transparent; cursor: pointer; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+.hm-cell:hover { transform: scale(1.15); }
+.hm-cell[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.hm-today { border-color: var(--text) !important; }
+
+.hm-dot { display: inline-block; width: 0.95rem; height: 0.95rem; border-radius: 0.25rem; border: 1px solid transparent; }
+.hm-0 { background: var(--heat-0); }
+.hm-1 { background: var(--heat-1); }
+.hm-2 { background: var(--heat-2); }
+.hm-3 { background: var(--heat-3); }
+.hm-4 { background: var(--heat-4); }
+.hm-mvd { background: var(--warn-soft); border: 1.5px dashed var(--warn-border); }
+.hm-rest { background: transparent; border: 1px dashed var(--border-strong); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 1rem; font-size: 0.75rem; color: var(--muted); }
+
+.inspector { background: var(--surface-2); border: 1px solid var(--border); border-radius: 0.85rem; padding: 1rem; }
+.insp-mark { display: inline-grid; place-items: center; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1.5px solid var(--control-border); flex: none; }
+.insp-mark.is-on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.insp-mark .icon { width: 0.7rem; height: 0.7rem; stroke-width: 3.5; }
+
+/* ---------- 8. Timer ---------- */
+.timer-wrap { position: relative; width: 11rem; height: 11rem; margin: 1.25rem auto; }
+.timer-ring { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: var(--border); stroke-width: 8; }
+.ring-fg { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 339.292; stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s linear; }
+.timer-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.timer-time { font-size: 2.25rem; font-weight: 600; letter-spacing: -0.02em; }
+
+/* ---------- 9. Day chips (form) ---------- */
+.day-chip { position: relative; cursor: pointer; }
+.day-chip input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.day-chip span { display: inline-block; padding: 0.35rem 0.7rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--control-border); background: var(--surface); transition: all 0.15s ease; }
+.day-chip input:checked + span { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
+.day-chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- 10. Toasts ---------- */
+.toast-region { position: fixed; z-index: 80; left: 0; right: 0; bottom: 1rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 0 1rem; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 0.65rem; width: 100%; max-width: 26rem; padding: 0.7rem 0.85rem; border-radius: 0.85rem; background: var(--toast-bg); color: var(--toast-text); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); font-size: 0.875rem; animation: toast-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.toast p { flex: 1; }
+.toast.leaving { animation: toast-out 0.2s ease forwards; }
+.toast-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; flex: none; background: #4ec9a0; }
+.toast-error .toast-dot { background: #e5484d; }
+.toast-info .toast-dot { background: #5b8def; }
+.toast-close { width: 1.5rem; height: 1.5rem; border-radius: 0.4rem; font-size: 1.1rem; line-height: 1; color: inherit; opacity: 0.7; cursor: pointer; }
+.toast-close:hover { opacity: 1; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- 11. Modal ---------- */
+.modal-root { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.modal-backdrop { position: absolute; inset: 0; background: rgba(10, 12, 10, 0.55); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); animation: fade 0.2s ease; }
+.modal { position: relative; width: 100%; max-width: 28rem; max-height: calc(100vh - 2rem); overflow-y: auto; padding: 1.5rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 1.1rem; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); animation: pop-in 0.22s cubic-bezier(0.22, 1, 0.36, 1); outline: none; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+/* ---------- 12. Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+  </style>
+</head>
+
+<body class="min-h-screen antialiased">
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <!-- Everything inside #app becomes inert while a modal is open -->
+  <div id="app">
+
+    <!-- ============ HEADER ============ -->
+    <header class="app-header">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div class="flex min-w-0 items-center gap-3">
+          <div class="logo" data-icon="flame"></div>
+          <div class="min-w-0">
+            <h1 class="truncate text-lg font-semibold tracking-tight sm:text-xl">Discipline Tracker</h1>
+            <p id="todayLabel" class="truncate text-sm t-muted"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" class="btn btn-primary" data-action="add-discipline">
+            <span data-icon="plus"></span><span>Add<span class="hidden sm:inline"> discipline</span></span>
+          </button>
+          <button type="button" id="themeToggle" class="btn btn-icon" data-action="theme" aria-label="Switch to dark mode"></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- On-page reminder banner (live region exists permanently so announcements work) -->
+    <div id="bannerRegion" class="mx-auto max-w-6xl px-4 sm:px-6" aria-live="polite"></div>
+
+    <!-- ============ MAIN ============ -->
+    <main id="main" tabindex="-1" class="mx-auto max-w-6xl space-y-6 px-4 py-6 outline-none sm:px-6">
+      <p id="srStatus" class="sr-only" aria-live="polite"></p>
+
+      <!-- Streak cards -->
+      <section aria-labelledby="streakHeading">
+        <h2 id="streakHeading" class="sr-only">Streaks</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div class="card stat">
+            <p class="stat-label"><span data-icon="flame" class="stat-icon"></span>Current streak</p>
+            <p class="stat-value"><span id="statCurrent" class="num">0</span> <span id="statCurrentUnit" class="stat-unit">days</span></p>
+            <p id="statCurrentSub" class="stat-sub"></p>
+          </div>
+          <div class="card stat">
+            <p class="stat-label"><span data-icon="trophy" class="stat-icon"></span>Longest streak</p>
+            <p class="stat-value"><span id="statLongest" class="num">0</span> <span id="statLongestUnit" class="stat-unit">days</span></p>
+            <p class="stat-sub">Your personal best</p>
+          </div>
+          <div class="card stat">
+            <p class="stat-label"><span data-icon="calendar" class="stat-icon"></span>Total completed days</p>
+            <p class="stat-value"><span id="statTotal" class="num">0</span> <span id="statTotalUnit" class="stat-unit">days</span></p>
+            <p class="stat-sub">Full days only (MVD excluded)</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Analytics cards -->
+      <section aria-labelledby="analyticsHeading">
+        <h2 id="analyticsHeading" class="sr-only">Analytics summary</h2>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+          <div class="card stat">
+            <p class="stat-label">Today's completion</p>
+            <p class="stat-value"><span id="anToday" class="num">0%</span></p>
+            <p id="anTodaySub" class="stat-sub"></p>
+          </div>
+          <div class="card stat">
+            <p class="stat-label">Weekly consistency</p>
+            <p class="stat-value"><span id="anWeek" class="num">0%</span></p>
+            <p id="anWeekSub" class="stat-sub"></p>
+            <div id="weekDots" class="mt-2 flex gap-1" aria-hidden="true"></div>
+          </div>
+          <div class="card stat">
+            <p class="stat-label">Active streaks</p>
+            <p class="stat-value"><span id="anActive" class="num">0</span> <span id="anActiveUnit" class="stat-unit"></span></p>
+            <p id="anActiveSub" class="stat-sub"></p>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid gap-6 lg:grid-cols-3">
+
+        <!-- ============ LEFT COLUMN ============ -->
+        <div class="space-y-6 lg:col-span-2">
+
+          <!-- Daily check-in -->
+          <section id="checkinCard" class="card" aria-labelledby="checkinTitle">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="checkinTitle" class="card-title">Daily check-in</h2>
+                <p id="checkinDate" class="text-sm t-muted"></p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span id="mvdLabel" class="text-sm font-medium">Minimum Viable Day</span>
+                <button type="button" id="mvdSwitch" class="switch" role="switch" aria-checked="false"
+                        aria-labelledby="mvdLabel" aria-describedby="mvdHelp" data-action="toggle-mvd">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+            </div>
+            <p id="mvdHelp" class="sr-only">Low-energy mode. Protects your streak without counting as a full completion.</p>
+
+            <div id="viewBanner" class="note note-info mt-4 hidden flex-wrap items-center justify-between gap-2"></div>
+
+            <div class="mt-5">
+              <div class="mb-2 flex items-end justify-between gap-3">
+                <p id="checkinCount" class="text-sm t-muted"></p>
+                <p id="checkinPct" class="text-2xl font-semibold num">0%</p>
+              </div>
+              <div id="progressTrack" class="progress" role="progressbar" aria-label="Completion for the selected day"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div id="progressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <p id="mvdNote" class="note mt-4 hidden"></p>
+            <p id="prioPreview" class="mt-4 hidden text-sm"></p>
+
+            <div id="filterBar" class="mt-5 flex flex-wrap gap-2" role="group" aria-label="Filter disciplines by category"></div>
+            <div id="listWrap" class="mt-4"></div>
+          </section>
+
+          <!-- Intention & reflection -->
+          <section class="card" aria-labelledby="intentTitle">
+            <h2 id="intentTitle" class="card-title">Intention &amp; reflection</h2>
+            <p id="intentDate" class="text-sm t-muted"></p>
+            <div class="mt-4 grid gap-4">
+              <div>
+                <label for="prio1" class="label">Top priority 1</label>
+                <input id="prio1" class="field" maxlength="120" autocomplete="off" placeholder="What matters most today?">
+              </div>
+              <div>
+                <label for="prio2" class="label">Top priority 2</label>
+                <input id="prio2" class="field" maxlength="120" autocomplete="off" placeholder="Second most important thing">
+              </div>
+              <div>
+                <label for="reflection" class="label">Evening reflection</label>
+                <textarea id="reflection" rows="4" maxlength="5000" class="field" placeholder="What went well? What will you adjust tomorrow?"></textarea>
+                <p class="mt-1 text-xs t-muted">Saved automatically for the selected date.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Heatmap -->
+          <section class="card" aria-labelledby="heatTitle">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="heatTitle" class="card-title">Consistency map</h2>
+              <div class="seg" role="group" aria-label="Heatmap range">
+                <button type="button" class="seg-btn" data-action="range" data-value="30" aria-pressed="false">30 days</button>
+                <button type="button" class="seg-btn" data-action="range" data-value="90" aria-pressed="true">90 days</button>
+              </div>
+            </div>
+            <p class="mt-1 text-sm t-muted">Select a day to inspect it. The check-in above switches to that date so you can backfill.</p>
+            <div class="mt-4">
+              <div id="heatmap" class="hm-grid" role="group" aria-label="Completion heatmap"></div>
+            </div>
+            <div class="legend" aria-hidden="true">
+              <span>Less</span>
+              <span class="hm-dot hm-0"></span><span class="hm-dot hm-1"></span><span class="hm-dot hm-2"></span>
+              <span class="hm-dot hm-3"></span><span class="hm-dot hm-4"></span>
+              <span>More</span>
+              <span class="ml-3 hm-dot hm-mvd"></span><span>MVD</span>
+              <span class="ml-3 hm-dot hm-rest"></span><span>Rest</span>
+            </div>
+            <div id="inspector" class="inspector mt-5"></div>
+          </section>
+        </div>
+
+        <!-- ============ RIGHT COLUMN ============ -->
+        <div class="space-y-6">
+
+          <!-- Focus timer -->
+          <section id="timerCard" class="card" aria-labelledby="timerTitle">
+            <h2 id="timerTitle" class="card-title">Focus timer</h2>
+            <div class="mt-4">
+              <label for="timerDiscipline" class="label">Linked discipline</label>
+              <select id="timerDiscipline" class="field"></select>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Duration presets">
+              <button type="button" class="chip" data-action="timer-preset" data-min="25" aria-pressed="true">25 min</button>
+              <button type="button" class="chip" data-action="timer-preset" data-min="50" aria-pressed="false">50 min</button>
+              <label class="ml-auto flex items-center gap-2 text-sm t-muted">
+                <span>Custom</span>
+                <input id="timerCustom" type="number" inputmode="numeric" min="1" max="180" placeholder="40" class="field field-sm w-20" aria-label="Custom duration in minutes">
+                <span>min</span>
+              </label>
+            </div>
+            <div class="timer-wrap">
+              <svg class="timer-ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                <circle class="ring-bg" cx="60" cy="60" r="54"></circle>
+                <circle id="ringFg" class="ring-fg" cx="60" cy="60" r="54"></circle>
+              </svg>
+              <div class="timer-center">
+                <p id="timerDisplay" class="timer-time num" role="timer" aria-live="off">25:00</p>
+                <p id="timerState" class="text-xs t-muted">Ready</p>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="timerToggle" class="btn btn-primary flex-1" data-action="timer-toggle">Start</button>
+              <button type="button" class="btn" data-action="timer-reset">Reset</button>
+            </div>
+            <label class="mt-4 flex items-center gap-2 text-sm">
+              <input id="timerLog" type="checkbox" class="checkbox"> Log completed sessions
+            </label>
+            <p class="mt-3 text-sm t-muted">Focused today: <span id="focusToday" class="font-semibold t-main num">0 min</span></p>
+          </section>
+
+          <!-- Category breakdown -->
+          <section class="card" aria-labelledby="catTitle">
+            <h2 id="catTitle" class="card-title">Category breakdown</h2>
+            <p class="text-sm t-muted">Last 7 days, by scheduled check-ins</p>
+            <ul id="categoryList" class="mt-4 space-y-4"></ul>
+          </section>
+
+          <!-- Reminders -->
+          <section class="card" aria-labelledby="remTitle">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="remTitle" class="card-title">Daily reminder</h2>
+              <button type="button" id="reminderSwitch" class="switch" role="switch" aria-checked="false"
+                      aria-labelledby="remTitle" data-action="toggle-reminder">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <div class="mt-4">
+              <label for="reminderTime" class="label">Remind me at</label>
+              <input id="reminderTime" type="time" class="field" value="20:00">
+            </div>
+            <p id="reminderStatus" class="mt-3 text-xs t-muted"></p>
+          </section>
+
+          <!-- Backup -->
+          <section class="card" aria-labelledby="dataTitle">
+            <h2 id="dataTitle" class="card-title">Backup &amp; restore</h2>
+            <p class="mt-1 text-sm t-muted">Your data lives only in this browser. Export a copy regularly.</p>
+            <div class="mt-4 grid gap-2">
+              <button type="button" class="btn" data-action="export"><span data-icon="download"></span>Export JSON</button>
+              <button type="button" class="btn" data-action="import"><span data-icon="upload"></span>Import JSON</button>
+              <input id="importFile" type="file" accept="application/json,.json" class="hidden" tabindex="-1" aria-label="Choose a backup file">
+              <button type="button" class="btn btn-danger-outline" data-action="reset"><span data-icon="trash"></span>Reset all data</button>
+            </div>
+            <p id="storageNote" class="note mt-3 hidden"></p>
+          </section>
+        </div>
+      </div>
+
+      <footer class="pb-8 pt-2 text-center text-xs t-muted">
+        Plain HTML, Tailwind &amp; JavaScript. Everything stays on your device.
+      </footer>
+    </main>
+  </div>
+
+  <!-- Toasts: live region -->
+  <div id="toastRegion" class="toast-region" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+  <!-- Modal (content injected by JS) -->
+  <div id="modalRoot" class="modal-root hidden" aria-hidden="true">
+    <div class="modal-backdrop" data-action="modal-backdrop"></div>
+    <div id="modalDialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
+      <h2 id="modalTitle" class="mb-4 text-lg font-semibold"></h2>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+
+  <script>
+/* ===================================================================
+   Discipline & Daily Streak Tracker — app logic
+   Plain ES6+, no dependencies. All data lives in localStorage.
+
+   Sections
+    1. Constants & icons
+    2. Tiny DOM helpers
+    3. Date utilities (LOCAL calendar dates only)
+    4. Safe storage wrapper
+    5. Data model: defaults, validation, migration, load/save
+    6. Selectors & streak engine
+    7. Toasts
+    8. Modals (focus trap)
+    9. Rendering
+   10. Actions (disciplines, check-in, MVD, intentions, view date)
+   11. Focus timer
+   12. Reminders & notifications
+   13. Import / export / reset
+   14. Theme
+   15. Events & bootstrap
+   =================================================================== */
+(() => {
+  'use strict';
+
+  /* =================================================================
+     1. CONSTANTS & ICONS
+     ================================================================= */
+  const SCHEMA_VERSION = 1;
+  const KEYS = { data: 'dst.data', theme: 'dst.theme', corrupt: 'dst.data.corrupt' };
+  const CATEGORIES = ['Coding', 'Study', 'Fitness', 'Mind', 'Other'];
+  const CATEGORY_COLORS = { Coding: '#5b8def', Study: '#9b7df0', Fitness: '#f0954f', Mind: '#3fb59b', Other: '#8e97a3' };
+  const PRIORITIES = ['High', 'Medium', 'Low'];
+  const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+  const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+  const MAX_HISTORY_DAYS = 3660;
+  const MAX_SESSIONS = 5000;
+  const RING_C = 2 * Math.PI * 54;
+  const BASE_TITLE = document.title;
+
+  const SAMPLE_DISCIPLINES = [
+    { name: 'Deep Coding',       category: 'Coding',  priority: 'High',   targetMinutes: 90, days: [] },
+    { name: 'Core Study',        category: 'Study',   priority: 'High',   targetMinutes: 60, days: [] },
+    { name: 'Workout / Walk',    category: 'Fitness', priority: 'Medium', targetMinutes: 30, days: [] },
+    { name: 'Reading / English', category: 'Mind',    priority: 'Medium', targetMinutes: 20, days: [] },
+  ];
+
+  const ICONS = {
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    up: '<polyline points="18 15 12 9 6 15"/>',
+    down: '<polyline points="6 9 12 15 18 9"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+    play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
+    moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+    flame: '<path d="M12 2c1 4-3 5-3 9a3 3 0 0 0 6 0c0-1-.5-2-1-3 3 1 5 4 5 7a7 7 0 0 1-14 0c0-6 5-8 7-13z"/>',
+    trophy: '<path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 4h3v2a3 3 0 0 1-3 3"/><path d="M7 4H4v2a3 3 0 0 0 3 3"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+  };
+  const icon = (name) =>
+    `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ''}</svg>`;
+
+  /* =================================================================
+     2. TINY DOM HELPERS
+     ================================================================= */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const setText = (sel, txt) => { const n = $(sel); if (n) n.textContent = txt; };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* =================================================================
+     3. DATE UTILITIES — local calendar dates, never toISOString()
+     ================================================================= */
+  const pad = (n) => String(n).padStart(2, '0');
+  const toDateStr = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  // Parse at local NOON so DST shifts around midnight can never change the calendar day.
+  const parseDateStr = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12, 0, 0); };
+  const todayStr = () => toDateStr(new Date());
+  const addDays = (s, n) => { const d = parseDateStr(s); d.setDate(d.getDate() + n); return toDateStr(d); };
+  const weekdayOf = (s) => parseDateStr(s).getDay();
+  const isValidDateStr = (s) => typeof s === 'string' && DATE_RE.test(s) && toDateStr(parseDateStr(s)) === s;
+  const formatLong = (s) => parseDateStr(s).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const formatShort = (s) => parseDateStr(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const nowHHMM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+  /* =================================================================
+     4. SAFE STORAGE WRAPPER
+     ================================================================= */
+  const Store = (() => {
+    const memory = {};
+    let available = true;
+    try {
+      const k = '__dst_probe__';
+      localStorage.setItem(k, '1');
+      localStorage.removeItem(k);
+    } catch (e) { available = false; }
+    return {
+      available,
+      get(key) { try { return available ? localStorage.getItem(key) : (key in memory ? memory[key] : null); } catch (e) { return null; } },
+      set(key, val) { try { if (available) localStorage.setItem(key, val); else memory[key] = val; return true; } catch (e) { return false; } },
+      remove(key) { try { if (available) localStorage.removeItem(key); else delete memory[key]; } catch (e) { /* ignore */ } },
+    };
+  })();
+
+  /* =================================================================
+     5. DATA MODEL
+        {
+          version: 1,
+          settings: { heatmapRange, reminder:{enabled,time,lastFired}, timer:{minutes,log} },
+          disciplines: [{ id, name, category, priority, targetMinutes, days:[0-6], createdAt }],
+          days: { 'YYYY-MM-DD': { done:[ids], mvd:boolean, priorities:[s,s], reflection:s } },
+          sessions: [{ id, disciplineId|null, date, minutes, ts }]
+        }
+     ================================================================= */
+  const defaultData = () => ({
+    version: SCHEMA_VERSION,
+    settings: {
+      heatmapRange: 90,
+      reminder: { enabled: false, time: '20:00', lastFired: '' },
+      timer: { minutes: 25, log: true },
+    },
+    disciplines: [],
+    days: {},
+    sessions: [],
+  });
+
+  let data = defaultData();
+  const ui = { viewDate: todayStr(), filter: 'All' };
+
+  /** Upgrade older schema versions to the current one. Add cases here when SCHEMA_VERSION grows. */
+  function migrate(raw) {
+    return raw;
+  }
+
+  /** Validate + normalize untrusted data (from storage or an imported file). */
+  function normalizeData(raw) {
+    const fail = (error) => ({ ok: false, error });
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('The file is not a valid backup object.');
+    if (typeof raw.version !== 'number' || !Number.isFinite(raw.version)) return fail('Missing schema version.');
+    if (raw.version > SCHEMA_VERSION) return fail(`This backup was made by a newer version (v${raw.version}).`);
+    if (raw.version < 1) return fail('Unsupported schema version.');
+    raw = migrate(raw);
+    if (!Array.isArray(raw.disciplines)) return fail('"disciplines" must be an array.');
+    if (!raw.days || typeof raw.days !== 'object' || Array.isArray(raw.days)) return fail('"days" must be an object.');
+
+    const out = defaultData();
+    const validDayKeys = Object.keys(raw.days).filter(isValidDateStr).sort();
+    const fallbackCreated = validDayKeys[0] || todayStr();
+
+    const seen = new Set();
+    for (const d of raw.disciplines) {
+      if (!d || typeof d !== 'object' || typeof d.name !== 'string' || !d.name.trim()) {
+        return fail('A discipline entry has an invalid or empty name.');
+      }
+      let id = typeof d.id === 'string' && ID_RE.test(d.id) ? d.id : uid();
+      if (seen.has(id)) id = uid();
+      seen.add(id);
+      out.disciplines.push({
+        id,
+        name: d.name.trim().slice(0, 60),
+        category: CATEGORIES.includes(d.category) ? d.category : 'Other',
+        priority: PRIORITIES.includes(d.priority) ? d.priority : 'Medium',
+        targetMinutes: clamp(Math.round(Number(d.targetMinutes)) || 0, 0, 1440),
+        days: Array.isArray(d.days)
+          ? [...new Set(d.days.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b)
+          : [],
+        createdAt: isValidDateStr(d.createdAt) ? d.createdAt : fallbackCreated,
+      });
+    }
+
+    for (const key of validDayKeys) {
+      const v = raw.days[key];
+      if (!v || typeof v !== 'object') continue;
+      const done = Array.isArray(v.done) ? [...new Set(v.done.filter((x) => typeof x === 'string' && seen.has(x)))] : [];
+      const pr = Array.isArray(v.priorities) ? v.priorities : [];
+      out.days[key] = {
+        done,
+        mvd: v.mvd === true,
+        priorities: [String(pr[0] ?? '').slice(0, 120), String(pr[1] ?? '').slice(0, 120)],
+        reflection: String(v.reflection ?? '').slice(0, 5000),
+      };
+    }
+
+    if (Array.isArray(raw.sessions)) {
+      for (const s of raw.sessions) {
+        if (!s || typeof s !== 'object' || !isValidDateStr(s.date)) continue;
+        const minutes = Number(s.minutes);
+        if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) continue;
+        out.sessions.push({
+          id: typeof s.id === 'string' && ID_RE.test(s.id) ? s.id : uid(),
+          disciplineId: typeof s.disciplineId === 'string' && seen.has(s.disciplineId) ? s.disciplineId : null,
+          date: s.date,
+          minutes: Math.round(minutes),
+          ts: Number.isFinite(Number(s.ts)) ? Number(s.ts) : 0,
+        });
+      }
+      if (out.sessions.length > MAX_SESSIONS) out.sessions = out.sessions.slice(-MAX_SESSIONS);
+    }
+
+    const st = raw.settings && typeof raw.settings === 'object' ? raw.settings : {};
+    out.settings.heatmapRange = st.heatmapRange === 30 ? 30 : 90;
+    const r = st.reminder && typeof st.reminder === 'object' ? st.reminder : {};
+    out.settings.reminder = {
+      enabled: r.enabled === true,
+      time: TIME_RE.test(r.time) ? r.time : '20:00',
+      lastFired: isValidDateStr(r.lastFired) ? r.lastFired : '',
+    };
+    const t = st.timer && typeof st.timer === 'object' ? st.timer : {};
+    out.settings.timer = { minutes: clamp(Math.round(Number(t.minutes)) || 25, 1, 180), log: t.log !== false };
+
+    return { ok: true, data: out };
+  }
+
+  /** Load from storage. Corrupted data never crashes the UI: fall back to a clean state + notice. */
+  function loadData() {
+    const raw = Store.get(KEYS.data);
+    if (raw === null) return { data: defaultData(), notice: null };
+    try {
+      const res = normalizeData(JSON.parse(raw));
+      if (!res.ok) throw new Error(res.error);
+      return { data: res.data, notice: null };
+    } catch (e) {
+      Store.set(KEYS.corrupt, raw);
+      return {
+        data: defaultData(),
+        notice: 'Saved data could not be read, so a clean state was loaded. The old data was kept under a recovery key in this browser.',
+      };
+    }
+  }
+
+  let saveFailedNotified = false;
+  function saveData() {
+    try {
+      if (!Store.set(KEYS.data, JSON.stringify(data))) throw new Error('write failed');
+      saveFailedNotified = false;
+      return true;
+    } catch (e) {
+      if (!saveFailedNotified) {
+        saveFailedNotified = true;
+        toast('Could not save changes — browser storage may be full or blocked.', 'error', 6000);
+      }
+      return false;
+    }
+  }
+
+  let intentionTimer = null;
+  function flushSave() {
+    if (intentionTimer) { clearTimeout(intentionTimer); intentionTimer = null; saveData(); }
+  }
+
+  /* =================================================================
+     6. SELECTORS & STREAK ENGINE
+        - A day is FULL when every scheduled discipline is done.
+        - MVD protects the streak but is not counted as a completion.
+        - Days with nothing scheduled (rest) neither break nor extend.
+        - Today still pending never breaks a streak (grace until midnight).
+        - Completion is stored as a Set-like array of ids => no double counting.
+     ================================================================= */
+  const isScheduled = (disc, ds) => ds >= disc.createdAt && (disc.days.length === 0 || disc.days.includes(weekdayOf(ds)));
+  const scheduledFor = (ds) => data.disciplines.filter((d) => isScheduled(d, ds));
+
+  function dayInfo(ds) {
+    const sched = scheduledFor(ds);
+    const day = data.days[ds];
+    const doneIds = day ? day.done : [];
+    const done = sched.filter((d) => doneIds.includes(d.id)).length;
+    const total = sched.length;
+    let status;
+    if (total === 0) status = 'rest';
+    else if (done === total) status = 'full';
+    else if (day && day.mvd) status = 'mvd';
+    else if (done > 0) status = 'partial';
+    else status = 'none';
+    return { ds, total, done, ratio: total ? done / total : 0, status, mvd: !!(day && day.mvd) };
+  }
+
+  function earliestDate() {
+    let e = todayStr();
+    data.disciplines.forEach((d) => { if (d.createdAt < e) e = d.createdAt; });
+    Object.keys(data.days).forEach((k) => { if (k < e) e = k; });
+    const floor = addDays(todayStr(), -MAX_HISTORY_DAYS);
+    return e < floor ? floor : e;
+  }
+
+  /** Single forward pass: yields current, longest and total in one go. */
+  function computeStreaks() {
+    const today = todayStr();
+    let run = 0, longest = 0, total = 0;
+    for (let ds = earliestDate(); ds <= today; ds = addDays(ds, 1)) {
+      const s = dayInfo(ds).status;
+      if (s === 'full') { run++; total++; if (run > longest) longest = run; }
+      else if (s === 'mvd' || s === 'rest') { /* protected / neutral */ }
+      else if (ds !== today) { run = 0; }
+    }
+    return { current: run, longest, total };
+  }
+
+  function disciplineStreak(disc) {
+    const today = todayStr();
+    const floor = disc.createdAt > addDays(today, -MAX_HISTORY_DAYS) ? disc.createdAt : addDays(today, -MAX_HISTORY_DAYS);
+    let streak = 0;
+    for (let ds = today; ds >= floor; ds = addDays(ds, -1)) {
+      if (!isScheduled(disc, ds)) continue;
+      const day = data.days[ds];
+      if (day && day.done.includes(disc.id)) streak++;
+      else if (day && day.mvd) continue;
+      else if (ds === today) continue;
+      else break;
+    }
+    return streak;
+  }
+
+  function weeklyStats() {
+    const today = todayStr();
+    const byCat = {};
+    CATEGORIES.forEach((c) => { byCat[c] = { done: 0, total: 0 }; });
+    let done = 0, total = 0;
+    for (let i = 0; i < 7; i++) {
+      const ds = addDays(today, -i);
+      const day = data.days[ds];
+      scheduledFor(ds).forEach((d) => {
+        total++; byCat[d.category].total++;
+        if (day && day.done.includes(d.id)) { done++; byCat[d.category].done++; }
+      });
+    }
+    return { done, total, pct: total ? Math.round((done / total) * 100) : 0, byCat };
+  }
+
+  const focusMinutes = (ds) => data.sessions.filter((s) => s.date === ds).reduce((a, s) => a + s.minutes, 0);
+
+  function ensureDay(ds) {
+    if (!data.days[ds]) data.days[ds] = { done: [], mvd: false, priorities: ['', ''], reflection: '' };
+    return data.days[ds];
+  }
+  function pruneDay(ds) {
+    const d = data.days[ds];
+    if (d && !d.done.length && !d.mvd && !d.priorities[0] && !d.priorities[1] && !d.reflection.trim()) delete data.days[ds];
+  }
+
+  function heatClass(info) {
+    switch (info.status) {
+      case 'rest': return 'hm-rest';
+      case 'mvd': return 'hm-mvd';
+      case 'full': return 'hm-4';
+      case 'partial': return info.ratio < 0.34 ? 'hm-1' : info.ratio < 0.67 ? 'hm-2' : 'hm-3';
+      default: return 'hm-0';
+    }
+  }
+  function statusText(info) {
+    switch (info.status) {
+      case 'full': return `complete, ${info.done} of ${info.total}`;
+      case 'mvd': return `minimum viable day, ${info.done} of ${info.total}`;
+      case 'partial': return `partial, ${info.done} of ${info.total}`;
+      case 'none': return `nothing logged, 0 of ${info.total}`;
+      default: return 'no disciplines scheduled';
+    }
+  }
+
+  /* =================================================================
+     7. TOASTS
+     ================================================================= */
+  function toast(message, type = 'success', ms = 3500) {
+    const region = $('#toastRegion');
+    if (!region) return;
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    el.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><p>${esc(message)}</p><button type="button" class="toast-close" aria-label="Dismiss notification">&times;</button>`;
+    const remove = () => {
+      if (!el.parentNode) return;
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 200);
+    };
+    $('.toast-close', el).addEventListener('click', remove);
+    region.appendChild(el);
+    while (region.children.length > 4) region.firstElementChild.remove();
+    setTimeout(remove, ms);
+  }
+
+  /* =================================================================
+     8. MODALS — accessible dialog with focus trap + inert background
+     ================================================================= */
+  const Modal = (() => {
+    let isOpen = false;
+    let lastFocus = null;
+    const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+    const focusables = () => $$(FOCUSABLE, $('#modalDialog')).filter((el) => el.getClientRects().length);
+
+    function open({ title, body, initialFocus }) {
+      if (isOpen) close(false);
+      lastFocus = document.activeElement;
+      $('#modalTitle').textContent = title;
+      $('#modalBody').innerHTML = body;
+      $('#modalRoot').classList.remove('hidden');
+      $('#modalRoot').setAttribute('aria-hidden', 'false');
+      $('#app').setAttribute('inert', '');
+      document.body.classList.add('modal-open');
+      isOpen = true;
+      const target = (initialFocus && $(initialFocus, $('#modalDialog'))) || focusables()[0] || $('#modalDialog');
+      target.focus();
+    }
+
+    function close(restore = true) {
+      if (!isOpen) return;
+      isOpen = false;
+      $('#modalRoot').classList.add('hidden');
+      $('#modalRoot').setAttribute('aria-hidden', 'true');
+      $('#app').removeAttribute('inert');
+      document.body.classList.remove('modal-open');
+      $('#modalBody').innerHTML = '';
+      if (restore) {
+        if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+        else $('#main').focus();
+      }
+    }
+
+    function onKeydown(e) {
+      if (!isOpen) return;
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      const f = focusables();
+      if (!f.length) { e.preventDefault(); return; }
+      const first = f[0], last = f[f.length - 1], active = document.activeElement;
+      if (e.shiftKey && (active === first || active === $('#modalDialog'))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    }
+
+    return { open, close, onKeydown, get isOpen() { return isOpen; } };
+  })();
+
+  let pendingConfirm = null;
+  /** Generic destructive-confirmation dialog. `message` is trusted HTML (callers escape user text). */
+  function confirmModal({ title, message, confirmLabel, danger = true, onConfirm }) {
+    pendingConfirm = onConfirm;
+    Modal.open({
+      title,
+      body: `<p class="text-sm t-muted">${message}</p>
+        <div class="mt-6 flex justify-end gap-2">
+          <button type="button" class="btn" data-action="modal-cancel">Cancel</button>
+          <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-action="modal-confirm">${esc(confirmLabel)}</button>
+        </div>`,
+      initialFocus: '[data-action="modal-cancel"]',
+    });
+  }
+
+  /* =================================================================
+     9. RENDERING
+     ================================================================= */
+  /** Re-render everything while keeping keyboard focus on the "same" control. */
+  function renderAll() {
+    const a = document.activeElement;
+    let sel = null;
+    if (a && a.dataset && a.dataset.action) {
+      sel = `[data-action="${a.dataset.action}"]`;
+      ['id', 'date', 'value', 'min'].forEach((k) => { if (a.dataset[k] !== undefined) sel += `[data-${k}="${a.dataset[k]}"]`; });
+    }
+    setText('#todayLabel', formatLong(todayStr()));
+    renderStats();
+    renderAnalytics();
+    renderCheckin();
+    renderHeatmap();
+    renderInspector();
+    renderTimerControls();
+    renderSettings();
+    if (sel) {
+      const n = $(sel);
+      if (n && n !== document.activeElement && !n.disabled) n.focus({ preventScroll: true });
+    }
+  }
+
+  let lastCurrentStreak = null;
+  function renderStats() {
+    const s = computeStreaks();
+    setText('#statCurrent', s.current);
+    setText('#statCurrentUnit', s.current === 1 ? 'day' : 'days');
+    setText('#statLongest', s.longest);
+    setText('#statLongestUnit', s.longest === 1 ? 'day' : 'days');
+    setText('#statTotal', s.total);
+    setText('#statTotalUnit', s.total === 1 ? 'day' : 'days');
+
+    const t = dayInfo(todayStr());
+    const subs = { full: 'Today is complete ✓', mvd: 'Protected by Minimum Viable Day', rest: 'Nothing scheduled today', partial: 'Finish today to extend it', none: 'Finish today to extend it' };
+    setText('#statCurrentSub', subs[t.status]);
+
+    const el = $('#statCurrent');
+    if (lastCurrentStreak !== null && s.current > lastCurrentStreak) {
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    }
+    lastCurrentStreak = s.current;
+  }
+
+  function renderAnalytics() {
+    const today = todayStr();
+    const t = dayInfo(today);
+    setText('#anToday', `${t.total ? Math.round(t.ratio * 100) : 0}%`);
+    setText('#anTodaySub', t.total ? `${t.done} of ${plural(t.total, 'discipline')} done` : 'Nothing scheduled today');
+
+    const w = weeklyStats();
+    setText('#anWeek', `${w.pct}%`);
+    setText('#anWeekSub', w.total ? `${w.done} of ${w.total} check-ins · last 7 days` : 'No scheduled check-ins yet');
+    let dots = '';
+    for (let i = 6; i >= 0; i--) {
+      const ds = addDays(today, -i);
+      dots += `<span class="hm-dot ${heatClass(dayInfo(ds))}" title="${esc(formatShort(ds))}"></span>`;
+    }
+    $('#weekDots').innerHTML = dots;
+
+    const streaks = data.disciplines.map((d) => ({ d, s: disciplineStreak(d) }));
+    const active = streaks.filter((x) => x.s > 0);
+    setText('#anActive', active.length);
+    setText('#anActiveUnit', `of ${data.disciplines.length}`);
+    if (active.length) {
+      const best = active.reduce((a, b) => (b.s > a.s ? b : a));
+      setText('#anActiveSub', `Top: ${best.d.name} · ${plural(best.s, 'day')}`);
+    } else {
+      setText('#anActiveSub', data.disciplines.length ? 'Complete one today to start' : 'Add a discipline to begin');
+    }
+
+    const rows = CATEGORIES
+      .filter((c) => w.byCat[c].total > 0 || data.disciplines.some((d) => d.category === c))
+      .map((c) => {
+        const { done, total } = w.byCat[c];
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        const count = data.disciplines.filter((d) => d.category === c).length;
+        return `<li>
+          <div class="flex items-center justify-between gap-2 text-sm">
+            <span class="inline-flex items-center gap-2"><span class="dot" style="--dot:${CATEGORY_COLORS[c]}"></span>${c}
+              <span class="text-xs t-muted">${plural(count, 'discipline')}</span></span>
+            <span class="t-muted num">${done}/${total} · ${pct}%</span>
+          </div>
+          <div class="mini-bar" role="img" aria-label="${c}: ${pct}% complete over the last 7 days">
+            <div class="mini-fill" style="width:${pct}%;background:${CATEGORY_COLORS[c]}"></div>
+          </div>
+        </li>`;
+      });
+    $('#categoryList').innerHTML = rows.length ? rows.join('') : '<li class="text-sm t-muted">No disciplines yet.</li>';
+  }
+
+  function renderCheckin() {
+    const ds = ui.viewDate;
+    const isToday = ds === todayStr();
+    const info = dayInfo(ds);
+    const day = data.days[ds];
+    const pct = info.total ? Math.round(info.ratio * 100) : 0;
+
+    setText('#checkinDate', (isToday ? 'Today · ' : '') + formatLong(ds));
+    setText('#checkinCount', info.total ? `${info.done} of ${info.total} completed` : 'No disciplines scheduled');
+    setText('#checkinPct', `${pct}%`);
+    const track = $('#progressTrack');
+    track.setAttribute('aria-valuenow', String(pct));
+    track.setAttribute('aria-valuetext', `${pct}% complete`);
+    $('#progressFill').style.width = `${pct}%`;
+
+    $('#mvdSwitch').setAttribute('aria-checked', String(!!(day && day.mvd)));
+    const note = $('#mvdNote');
+    if (day && day.mvd) {
+      note.classList.remove('hidden');
+      note.textContent = info.status === 'full'
+        ? 'Full day completed — you did not need the minimum version.'
+        : 'Minimum Viable Day is on: your streak is protected, but this day will not count as a full completion.';
+    } else {
+      note.classList.add('hidden');
+    }
+
+    const vb = $('#viewBanner');
+    if (!isToday) {
+      vb.classList.remove('hidden');
+      vb.innerHTML = `<span>Editing a past day: <strong>${esc(formatShort(ds))}</strong></span><button type="button" class="btn btn-sm" data-action="today">Back to today</button>`;
+    } else {
+      vb.classList.add('hidden');
+      vb.innerHTML = '';
+    }
+
+    const pr = day ? day.priorities.filter(Boolean) : [];
+    const pp = $('#prioPreview');
+    if (pr.length) { pp.classList.remove('hidden'); pp.innerHTML = `<span class="font-medium">Priorities:</span> <span class="t-muted">${pr.map(esc).join(' · ')}</span>`; }
+    else pp.classList.add('hidden');
+
+    renderFilterBar();
+    renderList();
+  }
+
+  function renderFilterBar() {
+    const bar = $('#filterBar');
+    if (!data.disciplines.length) { bar.innerHTML = ''; bar.classList.add('hidden'); return; }
+    const counts = { All: data.disciplines.length };
+    CATEGORIES.forEach((c) => { counts[c] = data.disciplines.filter((d) => d.category === c).length; });
+    if (ui.filter !== 'All' && !counts[ui.filter]) ui.filter = 'All';
+    bar.classList.remove('hidden');
+    bar.innerHTML = ['All', ...CATEGORIES]
+      .filter((c) => c === 'All' || counts[c] > 0)
+      .map((c) => `<button type="button" class="chip" data-action="filter" data-value="${c}" aria-pressed="${ui.filter === c}">${c}<span class="chip-count">${counts[c]}</span></button>`)
+      .join('');
+  }
+
+  function scheduleLabel(d) {
+    if (!d.days.length || d.days.length === 7) return 'Every day';
+    return WEEK_ORDER.filter((n) => d.days.includes(n)).map((n) => WEEKDAY_SHORT[n]).join(' · ');
+  }
+
+  function itemHTML(d, i, len, day, ds) {
+    const scheduled = isScheduled(d, ds);
+    const done = !!(day && day.done.includes(d.id));
+    const streak = disciplineStreak(d);
+    const prioClass = d.priority === 'High' ? 'badge-high' : d.priority === 'Medium' ? 'badge-medium' : '';
+    return `<li class="disc-item ${done ? 'is-done' : ''} ${scheduled ? '' : 'is-off'}">
+      <button type="button" class="check" role="checkbox" aria-checked="${done}" data-action="toggle" data-id="${d.id}"
+              aria-label="${esc(d.name)}${scheduled ? '' : ' (not scheduled on this day)'}" ${scheduled ? '' : 'disabled'}>${icon('check')}</button>
+      <div class="disc-main">
+        <p class="disc-name truncate font-medium">${esc(d.name)}</p>
+        <div class="disc-meta">
+          <span class="badge"><span class="dot" style="--dot:${CATEGORY_COLORS[d.category]}"></span>${esc(d.category)}</span>
+          <span class="badge ${prioClass}">${esc(d.priority)}</span>
+          ${d.targetMinutes ? `<span>${d.targetMinutes} min</span>` : ''}
+          <span>${scheduled ? esc(scheduleLabel(d)) : 'Not scheduled'}</span>
+          ${streak > 0 ? `<span class="inline-flex items-center gap-1" aria-label="${plural(streak, 'day')} streak" title="Streak for this discipline">${icon('flame')}${streak}</span>` : ''}
+        </div>
+      </div>
+      <div class="disc-actions">
+        <button type="button" class="btn btn-tool" data-action="focus-on" data-id="${d.id}" aria-label="Start a focus session for ${esc(d.name)}" title="Focus">${icon('play')}</button>
+        <button type="button" class="btn btn-tool" data-action="move-up" data-id="${d.id}" aria-label="Move ${esc(d.name)} up" title="Move up" ${i === 0 ? 'disabled' : ''}>${icon('up')}</button>
+        <button type="button" class="btn btn-tool" data-action="move-down" data-id="${d.id}" aria-label="Move ${esc(d.name)} down" title="Move down" ${i === len - 1 ? 'disabled' : ''}>${icon('down')}</button>
+        <button type="button" class="btn btn-tool" data-action="edit" data-id="${d.id}" aria-label="Edit ${esc(d.name)}" title="Edit">${icon('edit')}</button>
+        <button type="button" class="btn btn-tool danger" data-action="delete" data-id="${d.id}" aria-label="Delete ${esc(d.name)}" title="Delete">${icon('trash')}</button>
+      </div>
+    </li>`;
+  }
+
+  function renderList() {
+    const wrap = $('#listWrap');
+    if (!data.disciplines.length) {
+      wrap.innerHTML = `<div class="empty">
+        <div class="empty-icon">${icon('flame')}</div>
+        <h3 class="text-lg font-semibold">Build your first streak</h3>
+        <p class="mx-auto mt-1 max-w-sm text-sm t-muted">Add the disciplines you want to show up for every day. Check them off daily and watch your consistency grow.</p>
+        <div class="mt-5 flex flex-wrap justify-center gap-2">
+          <button type="button" class="btn btn-primary" data-action="add-discipline">${icon('plus')}Add discipline</button>
+          <button type="button" class="btn" data-action="load-sample">Load Sample Disciplines</button>
+        </div>
+      </div>`;
+      return;
+    }
+    const visible = data.disciplines.filter((d) => ui.filter === 'All' || d.category === ui.filter);
+    if (!visible.length) { wrap.innerHTML = '<p class="py-6 text-center text-sm t-muted">No disciplines in this category.</p>'; return; }
+    const day = data.days[ui.viewDate];
+    wrap.innerHTML = `<ul class="space-y-2" aria-label="Disciplines">${visible.map((d, i) => itemHTML(d, i, visible.length, day, ui.viewDate)).join('')}</ul>`;
+  }
+
+  function renderIntentions() {
+    const day = data.days[ui.viewDate];
+    $('#prio1').value = day ? day.priorities[0] : '';
+    $('#prio2').value = day ? day.priorities[1] : '';
+    $('#reflection').value = day ? day.reflection : '';
+    setText('#intentDate', (ui.viewDate === todayStr() ? 'Today · ' : '') + formatLong(ui.viewDate));
+  }
+
+  function renderHeatmap() {
+    const range = data.settings.heatmapRange;
+    const today = todayStr();
+    const start = addDays(today, -(range - 1));
+    const lead = weekdayOf(start);
+    let html = '';
+    for (let i = 0; i < lead; i++) html += '<span class="hm-blank" aria-hidden="true"></span>';
+    for (let i = 0; i < range; i++) {
+      const ds = addDays(start, i);
+      const info = dayInfo(ds);
+      const label = `${formatShort(ds)}, ${ds.slice(0, 4)}: ${statusText(info)}`;
+      html += `<button type="button" class="hm-cell ${heatClass(info)} ${ds === today ? 'hm-today' : ''}" data-action="inspect" data-date="${ds}" aria-pressed="${ds === ui.viewDate}" aria-label="${esc(label)}" title="${esc(label)}"></button>`;
+    }
+    const grid = $('#heatmap');
+    grid.style.setProperty('--cols', String(Math.ceil((lead + range) / 7)));
+    grid.innerHTML = html;
+    $$('[data-action="range"]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.value) === range)));
+  }
+
+  function renderInspector() {
+    const ds = ui.viewDate;
+    const info = dayInfo(ds);
+    const day = data.days[ds];
+    const sched = scheduledFor(ds);
+    const labels = { full: 'Complete', mvd: 'Minimum viable day', partial: 'Partial', none: 'Nothing logged', rest: 'Rest day (nothing scheduled)' };
+    const mins = focusMinutes(ds);
+    const items = sched.length
+      ? `<ul class="mt-3 space-y-1.5 text-sm">${sched.map((d) => {
+          const done = day && day.done.includes(d.id);
+          return `<li class="flex items-center gap-2"><span class="insp-mark ${done ? 'is-on' : ''}" aria-hidden="true">${done ? icon('check') : ''}</span><span class="${done ? '' : 't-muted'}">${esc(d.name)}</span><span class="sr-only">${done ? '(done)' : '(not done)'}</span></li>`;
+        }).join('')}</ul>`
+      : '<p class="mt-3 text-sm t-muted">No disciplines were scheduled on this day.</p>';
+    const pr = day ? day.priorities.filter(Boolean) : [];
+    const refl = day && day.reflection.trim() ? day.reflection.trim() : '';
+    $('#inspector').innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p class="font-semibold">${esc(formatLong(ds))}</p>
+          <p class="text-sm t-muted">${labels[info.status]} · ${info.done} of ${info.total} done${mins ? ` · ${mins} min focused` : ''}</p>
+        </div>
+        ${ds === todayStr() ? '' : '<button type="button" class="btn btn-sm" data-action="today">Back to today</button>'}
+      </div>
+      ${items}
+      ${pr.length ? `<p class="mt-3 text-sm"><span class="font-medium">Priorities:</span> <span class="t-muted">${pr.map(esc).join(' · ')}</span></p>` : ''}
+      ${refl ? `<p class="mt-3 text-sm"><span class="font-medium">Reflection:</span> <span class="t-muted">${esc(refl.slice(0, 160))}${refl.length > 160 ? '…' : ''}</span></p>` : ''}`;
+  }
+
+  function renderTimerControls() {
+    const sel = $('#timerDiscipline');
+    if (!data.disciplines.some((d) => d.id === timer.disciplineId)) timer.disciplineId = '';
+    sel.innerHTML = '<option value="">No specific discipline</option>' +
+      data.disciplines.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
+    sel.value = timer.disciplineId;
+    $$('[data-action="timer-preset"]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.min) === timer.minutes)));
+    $('#timerCustom').value = [25, 50].includes(timer.minutes) ? '' : timer.minutes;
+    $('#timerLog').checked = data.settings.timer.log;
+    setText('#focusToday', `${focusMinutes(todayStr())} min`);
+    renderTimerDisplay();
+  }
+
+  function renderSettings() {
+    const r = data.settings.reminder;
+    $('#reminderSwitch').setAttribute('aria-checked', String(r.enabled));
+    $('#reminderTime').value = r.time;
+    const p = Notifier.permission();
+    const msgs = {
+      unsupported: 'This browser does not support notifications, so an on-page banner is used instead.',
+      denied: 'Notifications are blocked for this site, so an on-page banner is used instead.',
+      granted: 'Browser notifications are allowed.',
+      default: 'You will be asked for notification permission when you turn reminders on.',
+    };
+    setText('#reminderStatus', `${msgs[p] || msgs.default} Reminders only fire while this page is open.`);
+    const note = $('#storageNote');
+    if (!Store.available) {
+      note.classList.remove('hidden');
+      note.textContent = 'Browser storage is unavailable. Changes will be lost when you close this tab — export a backup.';
+    } else note.classList.add('hidden');
+  }
+
+  /* =================================================================
+     10. ACTIONS
+     ================================================================= */
+  function setViewDate(ds) {
+    if (!isValidDateStr(ds) || ds > todayStr()) return;
+    flushSave();
+    ui.viewDate = ds;
+    renderAll();
+    renderIntentions();
+    setText('#srStatus', `Now viewing ${formatLong(ds)}`);
+  }
+
+  function toggleDiscipline(id) {
+    const ds = ui.viewDate;
+    const disc = data.disciplines.find((d) => d.id === id);
+    if (!disc || !isScheduled(disc, ds)) return;
+    const day = ensureDay(ds);
+    const i = day.done.indexOf(id);
+    let nowDone;
+    if (i >= 0) { day.done.splice(i, 1); nowDone = false; }
+    else { day.done.push(id); nowDone = true; }
+    pruneDay(ds);
+    saveData();
+    renderAll();
+    if (nowDone) {
+      toast(`Completed “${disc.name}”`, 'success');
+      if (dayInfo(ds).status === 'full') toast('All disciplines done for this day. 🎉', 'success');
+    }
+  }
+
+  function toggleMvd() {
+    const ds = ui.viewDate;
+    const day = ensureDay(ds);
+    day.mvd = !day.mvd;
+    const on = day.mvd;
+    pruneDay(ds);
+    saveData();
+    renderAll();
+    toast(on ? 'Minimum Viable Day on — your streak is protected.' : 'Minimum Viable Day off.', 'info');
+  }
+
+  function onIntentionInput() {
+    const ds = ui.viewDate;
+    const day = ensureDay(ds);
+    day.priorities = [$('#prio1').value.slice(0, 120), $('#prio2').value.slice(0, 120)];
+    day.reflection = $('#reflection').value.slice(0, 5000);
+    pruneDay(ds);
+    clearTimeout(intentionTimer);
+    intentionTimer = setTimeout(() => { intentionTimer = null; saveData(); renderCheckin(); renderHeatmap(); renderInspector(); }, 400);
+  }
+
+  function openDisciplineModal(id) {
+    const editing = id ? data.disciplines.find((d) => d.id === id) : null;
+    const d = editing || { name: '', category: 'Coding', priority: 'Medium', targetMinutes: 30, days: [] };
+    const dayChips = WEEK_ORDER.map((n) =>
+      `<label class="day-chip"><input type="checkbox" name="days" value="${n}" ${d.days.includes(n) ? 'checked' : ''}><span>${WEEKDAY_SHORT[n]}</span></label>`).join('');
+    const body = `<form id="disciplineForm" novalidate data-id="${editing ? esc(editing.id) : ''}" class="space-y-4">
+      <div>
+        <label class="label" for="f-name">Name</label>
+        <input id="f-name" name="name" class="field" maxlength="60" required autocomplete="off" value="${esc(d.name)}" placeholder="e.g. Deep Coding" aria-describedby="f-error">
+        <p id="f-error" class="mt-1 hidden text-sm t-danger" role="alert"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="label" for="f-category">Category</label>
+          <select id="f-category" name="category" class="field">${CATEGORIES.map((c) => `<option ${c === d.category ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        </div>
+        <div>
+          <label class="label" for="f-priority">Priority</label>
+          <select id="f-priority" name="priority" class="field">${PRIORITIES.map((p) => `<option ${p === d.priority ? 'selected' : ''}>${p}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div>
+        <label class="label" for="f-minutes">Target minutes per day</label>
+        <input id="f-minutes" name="minutes" type="number" inputmode="numeric" min="1" max="1440" class="field" value="${d.targetMinutes}">
+      </div>
+      <fieldset>
+        <legend class="label">Scheduled weekdays <span class="font-normal t-muted">(optional)</span></legend>
+        <div class="flex flex-wrap gap-2">${dayChips}</div>
+        <p class="mt-2 text-xs t-muted">Leave all unselected to schedule every day.</p>
+      </fieldset>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" class="btn" data-action="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">${editing ? 'Save changes' : 'Add discipline'}</button>
+      </div>
+    </form>`;
+    Modal.open({ title: editing ? 'Edit discipline' : 'New discipline', body, initialFocus: '#f-name' });
+  }
+
+  function submitDisciplineForm(form) {
+    const fd = new FormData(form);
+    const name = String(fd.get('name') || '').trim();
+    const err = $('#f-error', form);
+    const nameInput = $('#f-name', form);
+    const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); nameInput.setAttribute('aria-invalid', 'true'); nameInput.focus(); };
+    const id = form.dataset.id;
+
+    if (!name) return fail('Please give this discipline a name.');
+    if (data.disciplines.some((d) => d.id !== id && d.name.toLowerCase() === name.toLowerCase())) return fail('A discipline with this name already exists.');
+
+    const category = CATEGORIES.includes(fd.get('category')) ? fd.get('category') : 'Other';
+    const priority = PRIORITIES.includes(fd.get('priority')) ? fd.get('priority') : 'Medium';
+    const minutes = clamp(Math.round(Number(fd.get('minutes'))) || 30, 1, 1440);
+    const days = fd.getAll('days').map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6).sort((a, b) => a - b);
+
+    if (id) {
+      const d = data.disciplines.find((x) => x.id === id);
+      if (d) Object.assign(d, { name, category, priority, targetMinutes: minutes, days });
+      toast(`Updated “${name}”`, 'success');
+    } else {
+      data.disciplines.push({ id: uid(), name, category, priority, targetMinutes: minutes, days, createdAt: todayStr() });
+      if (ui.filter !== 'All' && ui.filter !== category) ui.filter = 'All';
+      toast(`Added “${name}”`, 'success');
+    }
+    saveData();
+    Modal.close();
+    renderAll();
+  }
+
+  function requestDelete(id) {
+    const d = data.disciplines.find((x) => x.id === id);
+    if (!d) return;
+    confirmModal({
+      title: 'Delete discipline?',
+      message: `“${esc(d.name)}” and its check-in history will be removed, and your streaks will be recalculated. This cannot be undone.`,
+      confirmLabel: 'Delete',
+      onConfirm: () => {
+        data.disciplines = data.disciplines.filter((x) => x.id !== id);
+        Object.keys(data.days).forEach((k) => { data.days[k].done = data.days[k].done.filter((x) => x !== id); pruneDay(k); });
+        data.sessions.forEach((s) => { if (s.disciplineId === id) s.disciplineId = null; });
+        saveData();
+        renderAll();
+        toast(`Deleted “${d.name}”`, 'info');
+      },
+    });
+  }
+
+  function moveDiscipline(id, dir) {
+    const list = data.disciplines;
+    const visible = list.filter((d) => ui.filter === 'All' || d.category === ui.filter);
+    const vi = visible.findIndex((d) => d.id === id);
+    const neighbor = visible[vi + dir];
+    if (vi < 0 || !neighbor) return;
+    const a = list.findIndex((d) => d.id === id);
+    const b = list.findIndex((d) => d.id === neighbor.id);
+    [list[a], list[b]] = [list[b], list[a]];
+    saveData();
+    renderAll();
+  }
+
+  function loadSample() {
+    const today = todayStr();
+    let added = 0;
+    SAMPLE_DISCIPLINES.forEach((s) => {
+      if (data.disciplines.some((d) => d.name.toLowerCase() === s.name.toLowerCase())) return;
+      data.disciplines.push({ id: uid(), ...s, days: [...s.days], createdAt: today });
+      added++;
+    });
+    if (!added) { toast('The sample disciplines are already in your list.', 'info'); return; }
+    ui.filter = 'All';
+    saveData();
+    renderAll();
+    toast(`Loaded ${plural(added, 'sample discipline')}`, 'success');
+  }
+
+  /* =================================================================
+     11. FOCUS TIMER (timestamp-based, so background-tab throttling can't drift it)
+     ================================================================= */
+  const timer = { minutes: 25, totalMs: 25 * 60000, remainingMs: 25 * 60000, endAt: 0, running: false, handle: null, disciplineId: '' };
+
+  const fmtClock = (ms) => {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  };
+
+  function renderTimerDisplay() {
+    setText('#timerDisplay', fmtClock(timer.remainingMs));
+    const frac = timer.totalMs ? timer.remainingMs / timer.totalMs : 1;
+    $('#ringFg').style.strokeDashoffset = String(RING_C * (1 - frac));
+    const started = timer.remainingMs < timer.totalMs;
+    setText('#timerToggle', timer.running ? 'Pause' : started ? 'Resume' : 'Start');
+    setText('#timerState', timer.running ? 'Focusing…' : started ? 'Paused' : 'Ready');
+    $('#timerCustom').disabled = timer.running;
+    $('#timerDiscipline').disabled = timer.running;
+    $$('[data-action="timer-preset"]').forEach((b) => { b.disabled = timer.running; });
+    document.title = timer.running ? `${fmtClock(timer.remainingMs)} · Focus` : BASE_TITLE;
+  }
+
+  function stopTimerInterval() { if (timer.handle) { clearInterval(timer.handle); timer.handle = null; } }
+
+  function setTimerDuration(min) {
+    if (timer.running) return;
+    timer.minutes = clamp(Math.round(Number(min)) || 25, 1, 180);
+    timer.totalMs = timer.remainingMs = timer.minutes * 60000;
+    data.settings.timer.minutes = timer.minutes;
+    saveData();
+    renderTimerControls();
+  }
+
+  function startPauseTimer() {
+    if (timer.running) {
+      timer.remainingMs = Math.max(0, timer.endAt - Date.now());
+      timer.running = false;
+      stopTimerInterval();
+      renderTimerDisplay();
+      return;
+    }
+    if (timer.remainingMs <= 0) timer.remainingMs = timer.totalMs;
+    timer.endAt = Date.now() + timer.remainingMs;
+    timer.running = true;
+    timer.handle = setInterval(tickTimer, 250);
+    renderTimerDisplay();
+  }
+
+  function resetTimer() {
+    stopTimerInterval();
+    timer.running = false;
+    timer.remainingMs = timer.totalMs;
+    renderTimerDisplay();
+  }
+
+  function tickTimer() {
+    timer.remainingMs = timer.endAt - Date.now();
+    if (timer.remainingMs <= 0) completeTimer();
+    else renderTimerDisplay();
+  }
+
+  function completeTimer() {
+    stopTimerInterval();
+    timer.running = false;
+    timer.remainingMs = timer.totalMs;
+    const disc = data.disciplines.find((d) => d.id === timer.disciplineId);
+    if (data.settings.timer.log) {
+      data.sessions.push({ id: uid(), disciplineId: disc ? disc.id : null, date: todayStr(), minutes: timer.minutes, ts: Date.now() });
+      if (data.sessions.length > MAX_SESSIONS) data.sessions.splice(0, data.sessions.length - MAX_SESSIONS);
+      saveData();
+    }
+    beep();
+    Notifier.show('Focus session complete', `${timer.minutes} minutes${disc ? ` on ${disc.name}` : ''}. Take a short break.`);
+    toast(`Focus session complete${disc ? ` — ${disc.name}` : ''}${data.settings.timer.log ? ' (logged)' : ''}`, 'success', 5000);
+    renderAll();
+  }
+
+  function beep() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC(), o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.7);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 0.75);
+      o.onended = () => ctx.close();
+    } catch (e) { /* audio is optional */ }
+  }
+
+  function syncTimerFromSettings() {
+    stopTimerInterval();
+    timer.running = false;
+    timer.minutes = data.settings.timer.minutes;
+    timer.totalMs = timer.remainingMs = timer.minutes * 60000;
+    timer.disciplineId = '';
+  }
+
+  /* =================================================================
+     12. REMINDERS & NOTIFICATIONS
+     ================================================================= */
+  const Notifier = {
+    supported: 'Notification' in window,
+    permission() { return this.supported ? Notification.permission : 'unsupported'; },
+    async request() {
+      if (!this.supported) return 'unsupported';
+      try { return (await Promise.resolve(Notification.requestPermission())) || Notification.permission; }
+      catch (e) { return Notification.permission; }
+    },
+    show(title, body) {
+      if (!this.supported || Notification.permission !== 'granted') return false;
+      try { new Notification(title, { body, tag: 'dst-notice' }); return true; }
+      catch (e) { return false; }
+    },
+  };
+
+  function showBanner(msg) {
+    $('#bannerRegion').innerHTML = `<div class="banner">
+      <p class="text-sm font-medium">${esc(msg)}</p>
+      <div class="flex gap-2">
+        <button type="button" class="btn btn-sm btn-primary" data-action="goto-checkin">Open check-in</button>
+        <button type="button" class="btn btn-sm" data-action="dismiss-banner">Dismiss</button>
+      </div></div>`;
+  }
+  const clearBanner = () => { $('#bannerRegion').innerHTML = ''; };
+
+  /** If the chosen time has already passed today, wait until tomorrow instead of firing immediately. */
+  function armReminder() {
+    const r = data.settings.reminder;
+    r.lastFired = nowHHMM() >= r.time ? todayStr() : '';
+  }
+
+  function checkReminder() {
+    const r = data.settings.reminder;
+    if (!r.enabled) return;
+    const today = todayStr();
+    if (r.lastFired === today || nowHHMM() < r.time) return;
+    r.lastFired = today;
+    saveData();
+    const info = dayInfo(today);
+    if (info.total === 0 || info.status === 'full' || info.mvd) return;
+    const left = info.total - info.done;
+    const msg = `${plural(left, 'discipline')} left today. Keep your streak alive!`;
+    if (!Notifier.show('Daily check-in', msg)) showBanner(msg);
+  }
+
+  async function toggleReminder() {
+    const r = data.settings.reminder;
+    r.enabled = !r.enabled;
+    if (r.enabled) {
+      armReminder();
+      if (Notifier.permission() === 'default') await Notifier.request();
+      toast(Notifier.permission() === 'granted'
+        ? 'Reminders on — browser notifications enabled.'
+        : 'Reminders on — you will see an on-page banner.', Notifier.permission() === 'granted' ? 'success' : 'info');
+    } else {
+      toast('Reminders off.', 'info');
+    }
+    saveData();
+    renderSettings();
+  }
+
+  /* =================================================================
+     13. IMPORT / EXPORT / RESET
+     ================================================================= */
+  function exportData() {
+    try {
+      const payload = { ...data, exportedAt: new Date().toISOString() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `discipline-tracker-backup-${todayStr()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Backup exported.', 'success');
+    } catch (e) {
+      toast('Export failed in this browser.', 'error');
+    }
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { toast('That file is too large to be a valid backup.', 'error'); return; }
+    const reader = new FileReader();
+    reader.onerror = () => toast('Could not read that file.', 'error');
+    reader.onload = () => {
+      let parsed;
+      try { parsed = JSON.parse(String(reader.result)); }
+      catch (e) { toast('That file is not valid JSON.', 'error'); return; }
+      const res = normalizeData(parsed);
+      if (!res.ok) { toast(`Import failed: ${res.error}`, 'error', 6000); return; }
+      const incoming = res.data;
+      confirmModal({
+        title: 'Replace current data?',
+        message: `This backup contains <strong>${plural(incoming.disciplines.length, 'discipline')}</strong>, <strong>${plural(Object.keys(incoming.days).length, 'day')}</strong> of history and <strong>${plural(incoming.sessions.length, 'focus session')}</strong>. Importing will replace everything currently stored in this browser.`,
+        confirmLabel: 'Replace data',
+        onConfirm: () => {
+          data = incoming;
+          syncTimerFromSettings();
+          ui.viewDate = todayStr();
+          ui.filter = 'All';
+          saveData();
+          renderAll();
+          renderIntentions();
+          toast('Backup restored.', 'success');
+        },
+      });
+    };
+    reader.readAsText(file);
+  }
+
+  function requestReset() {
+    confirmModal({
+      title: 'Reset all data?',
+      message: 'This permanently deletes every discipline, check-in, reflection and focus session stored in this browser. Export a backup first if you might want it back.',
+      confirmLabel: 'Delete everything',
+      onConfirm: () => {
+        data = defaultData();
+        syncTimerFromSettings();
+        ui.viewDate = todayStr();
+        ui.filter = 'All';
+        clearBanner();
+        saveData();
+        renderAll();
+        renderIntentions();
+        toast('All data has been reset.', 'info');
+      },
+    });
+  }
+
+  /* =================================================================
+     14. THEME
+     ================================================================= */
+  function applyTheme(theme, persist) {
+    const dark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', dark);
+    const btn = $('#themeToggle');
+    btn.innerHTML = icon(dark ? 'sun' : 'moon');
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#121412' : '#f6f6f3');
+    if (persist) Store.set(KEYS.theme, theme);
+  }
+  const currentTheme = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+
+  /* =================================================================
+     15. EVENTS & BOOTSTRAP
+     ================================================================= */
+  let lastToday = todayStr();
+  function checkRollover() {
+    const t = todayStr();
+    if (t === lastToday) return;
+    const wasViewingToday = ui.viewDate === lastToday;
+    lastToday = t;
+    if (wasViewingToday) { flushSave(); ui.viewDate = t; renderIntentions(); }
+    renderAll();
+    toast('A new day has started — fresh check-in!', 'info');
+  }
+
+  const actions = {
+    'add-discipline': () => openDisciplineModal(),
+    'edit': (t) => openDisciplineModal(t.dataset.id),
+    'delete': (t) => requestDelete(t.dataset.id),
+    'toggle': (t) => toggleDiscipline(t.dataset.id),
+    'move-up': (t) => moveDiscipline(t.dataset.id, -1),
+    'move-down': (t) => moveDiscipline(t.dataset.id, 1),
+    'load-sample': loadSample,
+    'filter': (t) => { ui.filter = t.dataset.value; renderCheckin(); },
+    'toggle-mvd': toggleMvd,
+    'inspect': (t) => setViewDate(t.dataset.date),
+    'today': () => setViewDate(todayStr()),
+    'range': (t) => { data.settings.heatmapRange = Number(t.dataset.value) === 30 ? 30 : 90; saveData(); renderHeatmap(); },
+    'focus-on': (t) => {
+      if (timer.running) { toast('Pause or reset the running timer first.', 'info'); return; }
+      timer.disciplineId = t.dataset.id;
+      renderTimerControls();
+      $('#timerCard').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      $('#timerToggle').focus({ preventScroll: true });
+    },
+    'timer-toggle': startPauseTimer,
+    'timer-reset': resetTimer,
+    'timer-preset': (t) => setTimerDuration(t.dataset.min),
+    'toggle-reminder': toggleReminder,
+    'export': exportData,
+    'import': () => $('#importFile').click(),
+    'reset': requestReset,
+    'theme': () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true),
+    'dismiss-banner': clearBanner,
+    'goto-checkin': () => { clearBanner(); setViewDate(todayStr()); $('#checkinCard').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); },
+    'modal-cancel': () => { pendingConfirm = null; Modal.close(); },
+    'modal-backdrop': () => Modal.close(),
+    'modal-confirm': () => { const fn = pendingConfirm; pendingConfirm = null; Modal.close(); if (fn) fn(); },
+  };
+
+  function bindEvents() {
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-action]');
+      if (!t || t.disabled) return;
+      const fn = actions[t.dataset.action];
+      if (fn) fn(t, e);
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'disciplineForm') { e.preventDefault(); submitDisciplineForm(e.target); }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (['prio1', 'prio2', 'reflection'].includes(e.target.id)) onIntentionInput();
+    });
+
+    document.addEventListener('change', (e) => {
+      const id = e.target.id;
+      if (id === 'importFile') { handleImportFile(e.target.files && e.target.files[0]); e.target.value = ''; }
+      else if (id === 'timerCustom') { if (e.target.value !== '') setTimerDuration(e.target.value); else renderTimerControls(); }
+      else if (id === 'timerDiscipline') { timer.disciplineId = e.target.value; }
+      else if (id === 'timerLog') { data.settings.timer.log = e.target.checked; saveData(); }
+      else if (id === 'reminderTime') {
+        if (TIME_RE.test(e.target.value)) {
+          data.settings.reminder.time = e.target.value;
+          armReminder();
+          saveData();
+        }
+        renderSettings();
+      }
+    });
+
+    document.addEventListener('keydown', Modal.onKeydown);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushSave();
+      else { checkRollover(); checkReminder(); }
+    });
+    window.addEventListener('pagehide', flushSave);
+    window.addEventListener('beforeunload', flushSave);
+  }
+
+  function init() {
+    const loaded = loadData();
+    data = loaded.data;
+
+    $$('[data-icon]').forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+
+    const saved = Store.get(KEYS.theme);
+    applyTheme(saved === 'dark' || saved === 'light' ? saved : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'), false);
+
+    syncTimerFromSettings();
+    bindEvents();
+    renderAll();
+    renderIntentions();
+
+    if (loaded.notice) toast(loaded.notice, 'error', 9000);
+    if (!Store.available) toast('Browser storage is unavailable — your data will not persist.', 'error', 9000);
+
+    setInterval(checkRollover, 30000);
+    setInterval(checkReminder, 20000);
+    checkReminder();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+  </script>
+</body>
+</html>
